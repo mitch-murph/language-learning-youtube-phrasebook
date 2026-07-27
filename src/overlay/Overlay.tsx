@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DeckPhrase } from "../phrases";
+import { desktopPhrasebookUrl } from "../shared/storage";
 import { paletteFor } from "../theme";
 import { sampleChoices } from "./mcq";
 
@@ -7,6 +8,7 @@ type Phase = "prompt" | "choices" | "answered";
 
 interface OverlayProps {
   phrases: DeckPhrase[];
+  namespace: string | null;
   onContinue: () => void;
 }
 
@@ -16,9 +18,9 @@ function pickRandomPhrase(pool: DeckPhrase[], excludeId?: string): DeckPhrase {
   return source[Math.floor(Math.random() * source.length)];
 }
 
-export function Overlay({ phrases, onContinue }: OverlayProps) {
+export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
   const [phase, setPhase] = useState<Phase>("prompt");
-  const [round, setRound] = useState(0); // 0 = first phrase, 1 = bonus phrase (on a miss)
+  const [round, setRound] = useState(0); // increments each retry phrase, forced by a miss
   const [missed, setMissed] = useState(false);
   const [wrongIds, setWrongIds] = useState<Set<string>>(new Set());
   const [picked, setPicked] = useState<DeckPhrase | null>(null);
@@ -35,7 +37,9 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
   const choices = useMemo(() => sampleChoices(target, phrases), [target, phrases]);
 
   const totalDots = missed || round > 0 ? 2 : 1;
-  const oneMore = missed && round === 0;
+  // Any miss on the way to the correct answer forces another (different)
+  // phrase — repeating for as long as it takes to land one clean.
+  const oneMore = wrongIds.size > 0;
 
   const pick = (choice: DeckPhrase) => {
     if (choice.id !== target.id) {
@@ -68,7 +72,7 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
       setTarget(pickRandomPhrase(phrases, target.id));
       setWrongIds(new Set());
       setPicked(null);
-      setRound(1);
+      setRound((r) => r + 1);
       setPhase("prompt");
       return;
     }
@@ -137,8 +141,14 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
 
         {phase === "answered" && picked && (
           <>
-            <div className="pc-answer">{picked.native}</div>
-            {picked.ro && <div className="pc-rom">{picked.ro}</div>}
+            {picked.ro ? (
+              <>
+                <div className="pc-answer">{picked.ro}</div>
+                <div className="pc-rom">{picked.native}</div>
+              </>
+            ) : (
+              <div className="pc-answer">{picked.native}</div>
+            )}
             <div className="pc-sub">“{target.en}”</div>
             <div className="pc-actions">
               <button
@@ -155,8 +165,16 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
                   <span className="pc-icon-play" />
                 )}
               </button>
+              <a
+                className="pc-link"
+                href={desktopPhrasebookUrl(namespace)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                Phrasebook
+              </a>
               <button className="pc-cont" onClick={continueOrNext}>
-                {oneMore ? "One more →" : "Continue watching"}
+                {oneMore ? "One more →" : "Close"}
               </button>
             </div>
           </>
@@ -248,6 +266,7 @@ const CARD_CSS = `
 .pc-choice:active:not(:disabled) { transform: scale(.98); }
 .pc-choice.wrong { border-color: var(--wrong); color: var(--wrong); opacity: .55; animation: pc-shake .3s ease; cursor: default; }
 .pc-answer { font-size: 45px; font-weight: 900; margin-top: 21px; color: var(--acc); animation: pc-pop .45s cubic-bezier(.3, 1.6, .4, 1); }
+.pc-rom { font-size: 22px; font-weight: 600; color: var(--fg); margin-top: 6px; }
 .pc-actions { display: flex; gap: 12px; margin-top: 24px; }
 .pc-play {
   background: var(--chip);
@@ -265,6 +284,23 @@ const CARD_CSS = `
 .pc-icon-play { width: 0; height: 0; margin-left: 4px; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 16px solid var(--fg); }
 .pc-icon-pause { display: flex; gap: 5px; }
 .pc-icon-pause span { width: 6px; height: 20px; border-radius: 1px; background: var(--fg); }
+.pc-link {
+  background: var(--chip);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  height: 54px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+}
 .pc-cont { flex: 1; background: var(--acc); color: var(--accfg); border: none; border-radius: 15px; padding: 15px; font-size: 20px; font-weight: 700; cursor: pointer; }
 .pc-cont:active { transform: scale(.97); }
 `;

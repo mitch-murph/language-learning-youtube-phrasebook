@@ -36,7 +36,7 @@ async function getPhrases(): Promise<GetPhrasesResponse> {
     Date.now() - cache.fetchedAt < PHRASE_CACHE_TTL_MS;
 
   if (isFresh) {
-    return { phrases: cache.phrases };
+    return { phrases: cache.phrases, namespace: state.namespace };
   }
 
   const apiPhrases = await listPhrases(state.namespace);
@@ -44,7 +44,7 @@ async function getPhrases(): Promise<GetPhrasesResponse> {
   await setGateState({
     phraseCache: { phrases, fetchedAt: Date.now(), namespace: state.namespace },
   });
-  return { phrases };
+  return { phrases, namespace: state.namespace };
 }
 
 async function resetCooldown(): Promise<ResetCooldownResponse> {
@@ -77,7 +77,7 @@ chrome.runtime.onMessage.addListener(
     if (message.type === "GET_PHRASES") {
       runSerialized(getPhrases).then(sendResponse, (err) => {
         console.error("[youtube-phrasebook] GET_PHRASES failed", err);
-        sendResponse({ phrases: [] });
+        sendResponse({ phrases: [], namespace: null });
       });
       return true;
     }

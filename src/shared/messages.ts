@@ -14,6 +14,7 @@ export interface GetPhrasesMessage {
 
 export interface GetPhrasesResponse {
   phrases: DeckPhrase[];
+  namespace: string | null;
 }
 
 // Debug-only: forces the cooldown to have "expired ages ago" so the gate

@@ -39,3 +39,14 @@ export function normalizeNamespace(raw: string): string | null {
   if (!word || word.toLowerCase() === "default") return null;
   return word;
 }
+
+export const DESKTOP_PHRASEBOOK_URL =
+  "https://mitch-murph.github.io/language-learning-desktop-phrasebook/";
+
+// Same convention as the mobile/web apps: a bookmarkable `#k=` fragment
+// carries the active library across apps.
+export function desktopPhrasebookUrl(namespace: string | null): string {
+  return namespace
+    ? `${DESKTOP_PHRASEBOOK_URL}#k=${encodeURIComponent(namespace)}`
+    : DESKTOP_PHRASEBOOK_URL;
+}

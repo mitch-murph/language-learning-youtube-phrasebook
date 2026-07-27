@@ -30,7 +30,7 @@ async function mountOverlay(): Promise<void> {
     void document.querySelector<HTMLVideoElement>("video")?.play().catch(() => {});
   };
 
-  const { phrases } = (await chrome.runtime.sendMessage({
+  const { phrases, namespace } = (await chrome.runtime.sendMessage({
     type: "GET_PHRASES",
   })) as GetPhrasesResponse;
   if (phrases.length === 0) {
@@ -55,7 +55,7 @@ async function mountOverlay(): Promise<void> {
     releaseVideo();
   };
 
-  root.render(<Overlay phrases={phrases} onContinue={unmount} />);
+  root.render(<Overlay phrases={phrases} namespace={namespace} onContinue={unmount} />);
 }
 
 async function checkGate(): Promise<void> {
@@ -94,8 +94,11 @@ window.setInterval(() => {
 
 // Debug-only: the popup sends this straight to this tab to preview the
 // overlay on demand, bypassing the cooldown entirely.
-chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
+chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
   if (message.type === "SHOW_OVERLAY_NOW") {
-    void mountOverlay();
+    console.log("[youtube-phrasebook] content script received SHOW_OVERLAY_NOW");
+    void mountOverlay().then(() => sendResponse({ ok: true }));
+    return true; // keep the channel open for the async response above
   }
+  return false;
 });

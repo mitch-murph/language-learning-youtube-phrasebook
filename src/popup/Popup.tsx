@@ -1,10 +1,13 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { ResetCooldownResponse } from "../shared/messages";
-import { COOLDOWN_MS, getGateState, normalizeNamespace, setGateState } from "../shared/storage";
-
-const DESKTOP_PHRASEBOOK_URL =
-  "https://mitch-murph.github.io/language-learning-desktop-phrasebook/";
+import {
+  COOLDOWN_MS,
+  desktopPhrasebookUrl,
+  getGateState,
+  normalizeNamespace,
+  setGateState,
+} from "../shared/storage";
 
 function Popup() {
   const [statusMessage, setStatusMessage] = useState("");
@@ -39,13 +42,29 @@ function Popup() {
   };
 
   const showOverlayNow = async () => {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    console.log("[youtube-phrasebook] showOverlayNow: active tab", tab?.id, tab?.url);
+
+    if (!tab?.id) {
+      showMessage("Failed: no active tab found.");
+      return;
+    }
+    // tab.url is only visible to us for hosts we have host_permissions for
+    // (youtube.com) — if it's missing, this almost certainly isn't a
+    // youtube.com tab at all.
+    if (!tab.url || !tab.url.startsWith("https://www.youtube.com/")) {
+      showMessage(`Failed: active tab isn't youtube.com (${tab.url ?? "url hidden"}).`);
+      return;
+    }
+
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-      if (!tab?.id) throw new Error("no active tab");
-      await chrome.tabs.sendMessage(tab.id, { type: "SHOW_OVERLAY_NOW" });
+      const response = await chrome.tabs.sendMessage(tab.id, { type: "SHOW_OVERLAY_NOW" });
+      console.log("[youtube-phrasebook] showOverlayNow: response", response);
       showMessage("Overlay triggered.");
-    } catch {
-      showMessage("Failed — is the active tab on youtube.com?");
+    } catch (err) {
+      console.error("[youtube-phrasebook] showOverlayNow: sendMessage failed", err);
+      const reason = err instanceof Error ? err.message : String(err);
+      showMessage(`Failed: ${reason} — try refreshing the YouTube tab.`);
     }
   };
 
@@ -64,12 +83,7 @@ function Popup() {
     return `in ${minutes} min${minutes === 1 ? "" : "s"}`;
   })();
 
-  // Same convention as the mobile/web apps: a bookmarkable `#k=` fragment
-  // carries the active library across apps.
-  const namespace = normalizeNamespace(namespaceInput);
-  const desktopUrl = namespace
-    ? `${DESKTOP_PHRASEBOOK_URL}#k=${encodeURIComponent(namespace)}`
-    : DESKTOP_PHRASEBOOK_URL;
+  const desktopUrl = desktopPhrasebookUrl(normalizeNamespace(namespaceInput));
 
   return (
     <div>
