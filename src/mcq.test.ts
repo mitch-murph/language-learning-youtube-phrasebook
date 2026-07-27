@@ -2,10 +2,13 @@ import { describe, expect, it } from "vitest";
 import type { DeckPhrase } from "./phrases";
 import { sampleChoices } from "./overlay/mcq";
 
-function phrase(overrides: Pick<DeckPhrase, "id" | "en" | "native" | "languageName">): DeckPhrase {
+function phrase(
+  overrides: Pick<DeckPhrase, "id" | "en" | "native" | "languageName"> & Partial<DeckPhrase>,
+): DeckPhrase {
   return {
     ro: "",
     normalUrl: `https://example.com/${overrides.id}.mp3`,
+    tags: [],
     ...overrides,
   };
 }
@@ -60,6 +63,36 @@ describe("sampleChoices", () => {
     const choices = sampleChoices(target, pool, seededRng(2));
     expect(choices).toHaveLength(2); // target + the one other Spanish phrase
     expect(choices.every((c) => c.languageName === "Spanish")).toBe(true);
+  });
+
+  it("prefers same-tag phrases over same-language-only phrases", () => {
+    const foodTarget = phrase({
+      id: "1",
+      en: "hello",
+      native: "hola",
+      languageName: "Spanish",
+      tags: ["food"],
+    });
+    const foodTagged = phrase({
+      id: "2",
+      en: "bye",
+      native: "adios",
+      languageName: "Spanish",
+      tags: ["food"],
+    });
+    const pool: DeckPhrase[] = [
+      foodTarget,
+      foodTagged,
+      phrase({ id: "3", en: "a", native: "a", languageName: "Spanish" }),
+      phrase({ id: "4", en: "b", native: "b", languageName: "Spanish" }),
+      phrase({ id: "5", en: "c", native: "c", languageName: "Spanish" }),
+      phrase({ id: "6", en: "d", native: "d", languageName: "Spanish" }),
+    ];
+
+    // Only one same-tag phrase exists, so it must always be picked ahead of
+    // the untagged ones regardless of shuffle order.
+    const choices = sampleChoices(foodTarget, pool, seededRng(3));
+    expect(choices.some((c) => c.id === foodTagged.id)).toBe(true);
   });
 
   it("is deterministic given the same injected RNG seed", () => {

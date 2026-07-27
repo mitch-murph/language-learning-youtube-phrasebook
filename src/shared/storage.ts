@@ -1,6 +1,6 @@
 import type { DeckPhrase } from "../phrases";
 
-export const COOLDOWN_MS = 30 * 60 * 1000;
+export const COOLDOWN_MS = 20 * 60 * 1000;
 
 export interface PhraseCache {
   phrases: DeckPhrase[];
@@ -9,13 +9,21 @@ export interface PhraseCache {
 }
 
 export interface GateState {
+  // Only set when a gate is actually completed (user clicked "Close" after
+  // answering) — not when it merely fires, so abandoning it (e.g. a
+  // refresh) doesn't burn the cooldown for nothing.
   lastInterruptAt: number | null;
+  // Set when a gate fires, cleared on completion. Purely to stop two tabs
+  // navigating within the same instant from both gating — not a substitute
+  // for lastInterruptAt.
+  pendingGateStartedAt: number | null;
   namespace: string | null;
   phraseCache: PhraseCache | null;
 }
 
 const DEFAULTS: GateState = {
   lastInterruptAt: null,
+  pendingGateStartedAt: null,
   namespace: null,
   phraseCache: null,
 };

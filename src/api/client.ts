@@ -19,7 +19,7 @@ export function getAudioUrl(s3Key: string): string {
 }
 
 // Only the fields this extension actually reads — the real API response has
-// more (languageCode, nonLatin, slowS3Key, translationS3Key, tags), unused here.
+// more (languageCode, nonLatin, slowS3Key, translationS3Key), unused here.
 export interface ApiPhrase {
   phraseId: string;
   text: string;
@@ -27,6 +27,7 @@ export interface ApiPhrase {
   transcription?: string;
   languageName: string;
   normalS3Key: string;
+  tags?: string[];
   hide?: boolean;
   createdAt: string;
 }

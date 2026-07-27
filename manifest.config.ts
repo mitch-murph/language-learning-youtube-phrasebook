@@ -6,7 +6,7 @@ export default defineManifest({
   name: "YouTube Pause & Consider",
   version: pkg.version,
   description:
-    "Interrupts YouTube with a quick language drill so you consciously choose to keep watching.",
+    "Interrupts YouTube, Reddit, Facebook, and Instagram with a quick language drill so you consciously choose to keep scrolling.",
   icons: {
     16: "public/icons/icon16.png",
     32: "public/icons/icon32.png",
@@ -19,7 +19,12 @@ export default defineManifest({
   },
   content_scripts: [
     {
-      matches: ["https://www.youtube.com/*"],
+      matches: [
+        "https://www.youtube.com/*",
+        "https://*.reddit.com/*",
+        "https://*.facebook.com/*",
+        "https://*.instagram.com/*",
+      ],
       js: ["src/content/index.tsx"],
       run_at: "document_idle",
     },
@@ -30,6 +35,9 @@ export default defineManifest({
   permissions: ["storage"],
   host_permissions: [
     "https://www.youtube.com/*",
+    "https://*.reddit.com/*",
+    "https://*.facebook.com/*",
+    "https://*.instagram.com/*",
     "https://pdoy2joppjutiod7ipogu4xr7i0pldxm.lambda-url.ap-southeast-2.on.aws/*",
   ],
 });

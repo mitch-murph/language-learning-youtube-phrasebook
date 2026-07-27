@@ -33,8 +33,31 @@ export interface ShowOverlayNowMessage {
   type: "SHOW_OVERLAY_NOW";
 }
 
+// Content script → background: the user actually finished the quiz (clicked
+// "Close" after answering correctly) — this is what starts the cooldown,
+// not the gate merely firing.
+export interface GateCompletedMessage {
+  type: "GATE_COMPLETED";
+}
+
+export interface GateCompletedResponse {
+  ok: true;
+}
+
+// Debug-only: drops the cached phrase list so the next GET_PHRASES does a
+// live fetch instead of serving stale data.
+export interface ClearCacheMessage {
+  type: "CLEAR_CACHE";
+}
+
+export interface ClearCacheResponse {
+  ok: true;
+}
+
 export type ExtensionMessage =
   | CheckGateMessage
   | GetPhrasesMessage
   | ResetCooldownMessage
-  | ShowOverlayNowMessage;
+  | ShowOverlayNowMessage
+  | GateCompletedMessage
+  | ClearCacheMessage;

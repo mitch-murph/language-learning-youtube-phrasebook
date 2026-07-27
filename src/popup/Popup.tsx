@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { ResetCooldownResponse } from "../shared/messages";
+import type { ClearCacheResponse, ResetCooldownResponse } from "../shared/messages";
 import {
   COOLDOWN_MS,
   desktopPhrasebookUrl,
@@ -37,7 +37,7 @@ function Popup() {
     })) as ResetCooldownResponse;
     if (response.ok) {
       setLastInterruptAt(0);
-      showMessage("Reset — next YouTube nav will gate.");
+      showMessage("Reset — next nav on a gated site will fire.");
     }
   };
 
@@ -49,14 +49,10 @@ function Popup() {
       showMessage("Failed: no active tab found.");
       return;
     }
-    // tab.url is only visible to us for hosts we have host_permissions for
-    // (youtube.com) — if it's missing, this almost certainly isn't a
-    // youtube.com tab at all.
-    if (!tab.url || !tab.url.startsWith("https://www.youtube.com/")) {
-      showMessage(`Failed: active tab isn't youtube.com (${tab.url ?? "url hidden"}).`);
-      return;
-    }
 
+    // No per-site check here — the gate now covers several sites (see
+    // manifest.config.ts), so we just try; a missing content script (wrong
+    // site, or a stale tab from before a rebuild) surfaces via the catch below.
     try {
       const response = await chrome.tabs.sendMessage(tab.id, { type: "SHOW_OVERLAY_NOW" });
       console.log("[youtube-phrasebook] showOverlayNow: response", response);
@@ -64,7 +60,16 @@ function Popup() {
     } catch (err) {
       console.error("[youtube-phrasebook] showOverlayNow: sendMessage failed", err);
       const reason = err instanceof Error ? err.message : String(err);
-      showMessage(`Failed: ${reason} — try refreshing the YouTube tab.`);
+      showMessage(`Failed: ${reason} — try refreshing the tab.`);
+    }
+  };
+
+  const clearCache = async () => {
+    const response = (await chrome.runtime.sendMessage({
+      type: "CLEAR_CACHE",
+    })) as ClearCacheResponse;
+    if (response.ok) {
+      showMessage("Phrase cache cleared — next gate will re-fetch.");
     }
   };
 
@@ -117,6 +122,11 @@ function Popup() {
       <p>
         <button type="button" onClick={() => void showOverlayNow()}>
           Show overlay now
+        </button>
+      </p>
+      <p>
+        <button type="button" onClick={() => void clearCache()}>
+          Clear phrase cache
         </button>
         {statusMessage && <div>{statusMessage}</div>}
       </p>

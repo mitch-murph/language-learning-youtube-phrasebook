@@ -2,13 +2,19 @@ import { listPhrases } from "../api/client";
 import { toDeckPhrase } from "../phrases";
 import type {
   CheckGateResponse,
+  ClearCacheResponse,
   ExtensionMessage,
+  GateCompletedResponse,
   GetPhrasesResponse,
   ResetCooldownResponse,
 } from "../shared/messages";
 import { COOLDOWN_MS, getGateState, setGateState } from "../shared/storage";
 
 const PHRASE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+// How long a fired-but-not-yet-completed gate blocks a second one from
+// firing elsewhere — just enough to dedupe two tabs navigating within the
+// same instant, not meant to cover how long the quiz actually takes.
+const PENDING_GRACE_MS = 5000;
 
 // Serializes all storage-mutating handlers so two tabs navigating close
 // together (or a debug reset racing a live check) can't interleave reads and
@@ -18,13 +24,23 @@ let mutex: Promise<unknown> = Promise.resolve();
 async function checkGate(): Promise<CheckGateResponse> {
   const state = await getGateState();
   const now = Date.now();
-  const shouldGate =
+
+  const cooldownExpired =
     state.lastInterruptAt === null || now - state.lastInterruptAt >= COOLDOWN_MS;
+  const pendingRecently =
+    state.pendingGateStartedAt !== null && now - state.pendingGateStartedAt < PENDING_GRACE_MS;
+
+  const shouldGate = cooldownExpired && !pendingRecently;
 
   if (shouldGate) {
-    await setGateState({ lastInterruptAt: now });
+    await setGateState({ pendingGateStartedAt: now });
   }
   return { shouldGate };
+}
+
+async function gateCompleted(): Promise<GateCompletedResponse> {
+  await setGateState({ lastInterruptAt: Date.now(), pendingGateStartedAt: null });
+  return { ok: true };
 }
 
 async function getPhrases(): Promise<GetPhrasesResponse> {
@@ -48,7 +64,12 @@ async function getPhrases(): Promise<GetPhrasesResponse> {
 }
 
 async function resetCooldown(): Promise<ResetCooldownResponse> {
-  await setGateState({ lastInterruptAt: 0 });
+  await setGateState({ lastInterruptAt: 0, pendingGateStartedAt: null });
+  return { ok: true };
+}
+
+async function clearCache(): Promise<ClearCacheResponse> {
+  await setGateState({ phraseCache: null });
   return { ok: true };
 }
 
@@ -84,6 +105,20 @@ chrome.runtime.onMessage.addListener(
     if (message.type === "RESET_COOLDOWN") {
       runSerialized(resetCooldown).then(sendResponse, (err) => {
         console.error("[youtube-phrasebook] RESET_COOLDOWN failed", err);
+        sendResponse({ ok: true });
+      });
+      return true;
+    }
+    if (message.type === "GATE_COMPLETED") {
+      runSerialized(gateCompleted).then(sendResponse, (err) => {
+        console.error("[youtube-phrasebook] GATE_COMPLETED failed", err);
+        sendResponse({ ok: true });
+      });
+      return true;
+    }
+    if (message.type === "CLEAR_CACHE") {
+      runSerialized(clearCache).then(sendResponse, (err) => {
+        console.error("[youtube-phrasebook] CLEAR_CACHE failed", err);
         sendResponse({ ok: true });
       });
       return true;

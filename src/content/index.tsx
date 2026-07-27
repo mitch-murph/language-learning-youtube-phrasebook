@@ -17,11 +17,26 @@ function pauseCurrentVideo(): void {
   if (video && !video.paused) video.pause();
 }
 
+// Mirrors the background worker's own cache so a second gate in the same
+// tab session doesn't pay for the message round-trip again. Not
+// namespace-aware — if the library is changed via the popup mid-session,
+// an already-open tab won't see it until it navigates/reloads.
+let cachedPhrases: GetPhrasesResponse | null = null;
+
+async function getPhrasesCached(): Promise<GetPhrasesResponse> {
+  if (cachedPhrases) return cachedPhrases;
+  const response = (await chrome.runtime.sendMessage({
+    type: "GET_PHRASES",
+  })) as GetPhrasesResponse;
+  if (response.phrases.length > 0) cachedPhrases = response;
+  return response;
+}
+
 async function mountOverlay(): Promise<void> {
   if (overlayHost) return; // already showing
 
-  // Start stomping on the video immediately, before the GET_PHRASES
-  // round-trip, and keep going for as long as the overlay is up.
+  // Start stomping on the video immediately, and keep going for as long as
+  // the overlay is up.
   const guardInterval = window.setInterval(pauseCurrentVideo, 200);
   pauseCurrentVideo();
 
@@ -30,14 +45,9 @@ async function mountOverlay(): Promise<void> {
     void document.querySelector<HTMLVideoElement>("video")?.play().catch(() => {});
   };
 
-  const { phrases, namespace } = (await chrome.runtime.sendMessage({
-    type: "GET_PHRASES",
-  })) as GetPhrasesResponse;
-  if (phrases.length === 0) {
-    releaseVideo();
-    return; // cache still empty/fetch failed — don't block on nothing
-  }
-
+  // Mount the blocking backdrop immediately, in a loading state — don't
+  // wait on the GET_PHRASES round-trip to render anything, or the page
+  // stays fully visible/interactive for however long that takes.
   const host = document.createElement("div");
   host.id = "youtube-phrasebook-overlay-host";
   document.body.appendChild(host);
@@ -48,14 +58,31 @@ async function mountOverlay(): Promise<void> {
   shadow.appendChild(mountPoint);
 
   const root = createRoot(mountPoint);
-  const unmount = () => {
+  const cleanup = () => {
     root.unmount();
     host.remove();
     overlayHost = null;
     releaseVideo();
   };
 
-  root.render(<Overlay phrases={phrases} namespace={namespace} onContinue={unmount} />);
+  // Only reachable by actually finishing the quiz (Overlay's "Close" only
+  // renders once you've answered correctly) — this is what starts the
+  // cooldown, not the gate merely firing, so abandoning it via a refresh
+  // doesn't burn it for nothing.
+  const onGateCompleted = () => {
+    cleanup();
+    void chrome.runtime.sendMessage({ type: "GATE_COMPLETED" }).catch(() => {});
+  };
+
+  root.render(<Overlay phrases={null} namespace={null} onContinue={onGateCompleted} />);
+
+  const { phrases, namespace } = await getPhrasesCached();
+  if (phrases.length === 0) {
+    cleanup(); // cache still empty/fetch failed — not a completion, don't touch the cooldown
+    return;
+  }
+
+  root.render(<Overlay phrases={phrases} namespace={namespace} onContinue={onGateCompleted} />);
 }
 
 async function checkGate(): Promise<void> {
