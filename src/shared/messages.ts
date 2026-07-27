@@ -26,7 +26,14 @@ export interface ResetCooldownResponse {
   ok: true;
 }
 
+// Debug-only: popup → content script directly, mounts the overlay right now
+// regardless of cooldown state.
+export interface ShowOverlayNowMessage {
+  type: "SHOW_OVERLAY_NOW";
+}
+
 export type ExtensionMessage =
   | CheckGateMessage
   | GetPhrasesMessage
-  | ResetCooldownMessage;
+  | ResetCooldownMessage
+  | ShowOverlayNowMessage;

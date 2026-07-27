@@ -1,6 +1,10 @@
 import { createRoot } from "react-dom/client";
 import { Overlay } from "../overlay/Overlay";
-import type { CheckGateResponse, GetPhrasesResponse } from "../shared/messages";
+import type {
+  CheckGateResponse,
+  ExtensionMessage,
+  GetPhrasesResponse,
+} from "../shared/messages";
 
 let overlayHost: HTMLElement | null = null;
 
@@ -87,3 +91,11 @@ window.setInterval(() => {
     void checkGate();
   }
 }, 1000);
+
+// Debug-only: the popup sends this straight to this tab to preview the
+// overlay on demand, bypassing the cooldown entirely.
+chrome.runtime.onMessage.addListener((message: ExtensionMessage) => {
+  if (message.type === "SHOW_OVERLAY_NOW") {
+    void mountOverlay();
+  }
+});

@@ -7,7 +7,11 @@ const DESKTOP_PHRASEBOOK_URL =
   "https://mitch-murph.github.io/language-learning-desktop-phrasebook/";
 
 function Popup() {
-  const [resetMessage, setResetMessage] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const showMessage = (msg: string) => {
+    setStatusMessage(msg);
+    setTimeout(() => setStatusMessage(""), 2000);
+  };
   const [namespaceInput, setNamespaceInput] = useState("");
   const [lastInterruptAt, setLastInterruptAt] = useState<number | null>(null);
 
@@ -30,8 +34,18 @@ function Popup() {
     })) as ResetCooldownResponse;
     if (response.ok) {
       setLastInterruptAt(0);
-      setResetMessage("Reset — next YouTube nav will gate.");
-      setTimeout(() => setResetMessage(""), 2000);
+      showMessage("Reset — next YouTube nav will gate.");
+    }
+  };
+
+  const showOverlayNow = async () => {
+    try {
+      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tab?.id) throw new Error("no active tab");
+      await chrome.tabs.sendMessage(tab.id, { type: "SHOW_OVERLAY_NOW" });
+      showMessage("Overlay triggered.");
+    } catch {
+      showMessage("Failed — is the active tab on youtube.com?");
     }
   };
 
@@ -85,7 +99,12 @@ function Popup() {
         <button type="button" onClick={() => void forceGateOnNextNav()}>
           Force gate on next nav
         </button>
-        {resetMessage && <div>{resetMessage}</div>}
+      </p>
+      <p>
+        <button type="button" onClick={() => void showOverlayNow()}>
+          Show overlay now
+        </button>
+        {statusMessage && <div>{statusMessage}</div>}
       </p>
     </div>
   );

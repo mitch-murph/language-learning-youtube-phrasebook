@@ -1,9 +1,9 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DeckPhrase } from "../phrases";
-import { paletteFor, type Palette } from "../theme";
+import { paletteFor } from "../theme";
 import { sampleChoices } from "./mcq";
 
-type Stage = "prompt" | "choices" | "answered";
+type Phase = "prompt" | "choices" | "answered";
 
 interface OverlayProps {
   phrases: DeckPhrase[];
@@ -17,13 +17,12 @@ function pickRandomPhrase(pool: DeckPhrase[], excludeId?: string): DeckPhrase {
 }
 
 export function Overlay({ phrases, onContinue }: OverlayProps) {
-  const [stage, setStage] = useState<Stage>("prompt");
-  const [picked, setPicked] = useState<DeckPhrase | null>(null);
+  const [phase, setPhase] = useState<Phase>("prompt");
+  const [round, setRound] = useState(0); // 0 = first phrase, 1 = bonus phrase (on a miss)
+  const [missed, setMissed] = useState(false);
   const [wrongIds, setWrongIds] = useState<Set<string>>(new Set());
-  const [target, setTarget] = useState(() => pickRandomPhrase(phrases));
-  // Missing on the first phrase costs a second, different phrase — has to be
-  // gotten right too — before "Continue watching" unlocks.
-  const [onBonusRound, setOnBonusRound] = useState(false);
+  const [picked, setPicked] = useState<DeckPhrase | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement>(null);
 
   const isDark = useMemo(
@@ -32,24 +31,20 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
   );
   const palette = paletteFor(isDark ? "dark" : "light");
 
+  const [target, setTarget] = useState(() => pickRandomPhrase(phrases));
   const choices = useMemo(() => sampleChoices(target, phrases), [target, phrases]);
+
+  const totalDots = missed || round > 0 ? 2 : 1;
+  const oneMore = missed && round === 0;
 
   const pick = (choice: DeckPhrase) => {
     if (choice.id !== target.id) {
+      setMissed(true);
       setWrongIds((prev) => new Set(prev).add(choice.id));
       return;
     }
-
-    if (wrongIds.size > 0 && !onBonusRound) {
-      setTarget(pickRandomPhrase(phrases, target.id));
-      setWrongIds(new Set());
-      setOnBonusRound(true);
-      setStage("prompt");
-      return;
-    }
-
     setPicked(choice);
-    setStage("answered");
+    setPhase("answered");
     const audio = audioRef.current;
     if (audio) {
       audio.src = choice.normalUrl;
@@ -57,45 +52,82 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
     }
   };
 
-  const replay = () => {
-    void audioRef.current?.play().catch(() => {});
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio || !picked) return;
+    if (audio.paused) {
+      if (!audio.src) audio.src = picked.normalUrl;
+      void audio.play().catch(() => {});
+    } else {
+      audio.pause();
+    }
   };
 
+  const continueOrNext = () => {
+    if (oneMore) {
+      setTarget(pickRandomPhrase(phrases, target.id));
+      setWrongIds(new Set());
+      setPicked(null);
+      setRound(1);
+      setPhase("prompt");
+      return;
+    }
+    onContinue();
+  };
+
+  const rootStyle = {
+    "--card": palette.card,
+    "--line": palette.line,
+    "--fg": palette.fg,
+    "--muted": palette.muted,
+    "--chip": palette.chip,
+    "--acc": palette.acc,
+    "--accfg": palette.accfg,
+    "--wrong": palette.wrong,
+  } as CSSProperties;
+
   return (
-    <div style={styles.backdrop}>
-      <div style={styles.card(palette)}>
-        {stage === "prompt" && (
+    <div id="pc-root" style={rootStyle}>
+      <style>{CARD_CSS}</style>
+
+      <div className="pc-card">
+        <div className="pc-head">
+          <span className="pc-brand">PAUSE ▸ CONSIDER</span>
+          <span className="pc-dots">
+            {Array.from({ length: totalDots }, (_, i) => {
+              const filled = round > i || (round === i && phase === "answered");
+              const className = filled ? "pc-dot ok" : round === i ? "pc-dot cur" : "pc-dot";
+              return <span key={i} className={className} />;
+            })}
+          </span>
+        </div>
+
+        {phase === "prompt" && (
           <>
-            <span style={styles.languageBadge(palette)}>{target.languageName}</span>
-            <p style={styles.label(palette)}>How do you say...</p>
-            <h2 style={styles.hero(palette)}>{target.en}</h2>
-            <button
-              style={styles.pillPrimary(palette.accent)}
-              onClick={() => setStage("choices")}
-            >
+            <div className="pc-en">“{target.en}”</div>
+            <div className="pc-sub">…in {target.languageName}?</div>
+            <button className="pc-reveal" onClick={() => setPhase("choices")}>
               REVEAL
             </button>
           </>
         )}
 
-        {stage === "choices" && (
+        {phase === "choices" && (
           <>
-            <span style={styles.languageBadge(palette)}>{target.languageName}</span>
-            <p style={styles.label(palette)}>{target.en}</p>
-            <div style={styles.choiceGrid}>
-              {choices.map((choice) => {
+            <div className="pc-sub">“{target.en}”</div>
+            <div className="pc-choices">
+              {choices.map((choice, i) => {
                 const isWrong = wrongIds.has(choice.id);
                 return (
                   <button
                     key={choice.id}
-                    style={styles.choiceButton(palette, isWrong)}
+                    className={isWrong ? "pc-choice wrong" : "pc-choice"}
+                    style={{ animationDelay: `${i * 40}ms` }}
                     disabled={isWrong}
                     onClick={() => pick(choice)}
                   >
-                    <span style={styles.choiceNative}>{choice.native}</span>
-                    {choice.ro && (
-                      <span style={styles.choiceRomanization(palette)}>{choice.ro}</span>
-                    )}
+                    {choice.native}
+                    {choice.ro && <span className="rom">{choice.ro}</span>}
                   </button>
                 );
               })}
@@ -103,134 +135,136 @@ export function Overlay({ phrases, onContinue }: OverlayProps) {
           </>
         )}
 
-        {stage === "answered" && picked && (
+        {phase === "answered" && picked && (
           <>
-            <span style={styles.languageBadge(palette)}>{target.languageName}</span>
-            <p style={styles.label(palette)}>{target.en}</p>
-            <h2 style={styles.hero(palette)}>{picked.native}</h2>
-            {picked.ro && <p style={styles.romanization(palette)}>{picked.ro}</p>}
-            <button style={styles.pillSecondary(palette)} onClick={replay}>
-              ▶ Play again
-            </button>
-            <button
-              style={styles.pillPrimary(palette.green)}
-              onClick={onContinue}
-            >
-              CONTINUE WATCHING
-            </button>
+            <div className="pc-answer">{picked.native}</div>
+            {picked.ro && <div className="pc-rom">{picked.ro}</div>}
+            <div className="pc-sub">“{target.en}”</div>
+            <div className="pc-actions">
+              <button
+                className="pc-play"
+                onClick={togglePlay}
+                aria-label={isPlaying ? "Pause" : "Play"}
+              >
+                {isPlaying ? (
+                  <span className="pc-icon-pause">
+                    <span />
+                    <span />
+                  </span>
+                ) : (
+                  <span className="pc-icon-play" />
+                )}
+              </button>
+              <button className="pc-cont" onClick={continueOrNext}>
+                {oneMore ? "One more →" : "Continue watching"}
+              </button>
+            </div>
           </>
         )}
 
-        <audio ref={audioRef} />
+        <audio
+          ref={audioRef}
+          onPlay={() => setIsPlaying(true)}
+          onPause={() => setIsPlaying(false)}
+          onEnded={() => setIsPlaying(false)}
+        />
       </div>
     </div>
   );
 }
 
-const styles = {
-  backdrop: {
-    position: "fixed",
-    inset: 0,
-    background: "rgba(0, 0, 0, 0.75)",
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 2147483647,
-    fontFamily: "system-ui, sans-serif",
-  } satisfies CSSProperties,
-
-  card: (palette: Palette): CSSProperties => ({
-    width: 360,
-    minHeight: 320,
-    boxSizing: "border-box",
-    background: palette.surface,
-    color: palette.fg,
-    border: `3px solid ${palette.accent}`,
-    borderRadius: 28,
-    padding: 28,
-    display: "flex",
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 16,
-    textAlign: "center",
-  }),
-
-  languageBadge: (palette: Palette): CSSProperties => ({
-    padding: "4px 14px",
-    borderRadius: 999,
-    border: `1px solid ${palette.amber}`,
-    color: palette.amber,
-    fontSize: 13,
-    fontWeight: 600,
-  }),
-
-  label: (palette: Palette): CSSProperties => ({
-    color: palette.muted,
-    fontSize: 14,
-    margin: 0,
-  }),
-
-  hero: (palette: Palette): CSSProperties => ({
-    fontSize: 28,
-    margin: 0,
-    color: palette.fg,
-  }),
-
-  romanization: (palette: Palette): CSSProperties => ({
-    color: palette.muted2,
-    fontSize: 16,
-    margin: 0,
-  }),
-
-  choiceGrid: {
-    display: "grid",
-    gridTemplateColumns: "1fr 1fr",
-    gap: 12,
-    width: "100%",
-  } satisfies CSSProperties,
-
-  choiceButton: (palette: Palette, isWrong: boolean): CSSProperties => ({
-    padding: "12px 16px",
-    borderRadius: 16,
-    border: `2px solid ${isWrong ? "#dc2626" : palette.line}`,
-    background: isWrong ? "#dc262622" : palette.bg,
-    color: isWrong ? "#dc2626" : palette.fg,
-    fontSize: 15,
-    cursor: isWrong ? "default" : "pointer",
-    opacity: isWrong ? 0.6 : 1,
-    display: "flex",
-    flexDirection: "column",
-    gap: 4,
-  }),
-
-  choiceNative: {
-    fontSize: 15,
-  } satisfies CSSProperties,
-
-  choiceRomanization: (palette: Palette): CSSProperties => ({
-    fontSize: 12,
-    color: palette.muted2,
-  }),
-
-  pillPrimary: (color: string): CSSProperties => ({
-    padding: "14px 32px",
-    borderRadius: 999,
-    border: "none",
-    background: color,
-    color: "#ffffff",
-    fontSize: 16,
-    fontWeight: 700,
-    cursor: "pointer",
-  }),
-
-  pillSecondary: (palette: Palette): CSSProperties => ({
-    padding: "10px 24px",
-    borderRadius: 999,
-    border: `2px solid ${palette.accent}`,
-    background: "transparent",
-    color: palette.accent,
-    fontSize: 14,
-    cursor: "pointer",
-  }),
-};
+// Ported from the design pass (snap-card.html). System font stack instead of
+// the design's Google Fonts (Space Grotesk / Noto Sans KR) — no network
+// dependency for a content script.
+const CARD_CSS = `
+#pc-root {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, .35);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: -apple-system, "Segoe UI", "Noto Sans KR", "Malgun Gothic", sans-serif;
+}
+@keyframes pc-pop { 0% { opacity: 0; transform: scale(.85); } 60% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes pc-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pc-shake { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+@keyframes pc-dot { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.25); } 100% { transform: scale(1); opacity: 1; } }
+.pc-card {
+  width: 450px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 27px;
+  padding: 27px 30px;
+  color: var(--fg);
+  box-shadow: 0 30px 75px rgba(0, 0, 0, .5);
+  animation: pc-pop .4s cubic-bezier(.3, 1.4, .4, 1);
+  box-sizing: border-box;
+}
+.pc-card * { box-sizing: border-box; font-family: inherit; }
+.pc-head { display: flex; align-items: center; justify-content: space-between; }
+.pc-brand { font-size: 17px; font-weight: 700; letter-spacing: .16em; color: var(--acc); }
+.pc-dots { display: flex; gap: 8px; }
+.pc-dot { width: 12px; height: 12px; border-radius: 3px; background: #3a3a42; animation: pc-dot .3s ease; }
+.pc-dot.cur { background: var(--muted); }
+.pc-dot.ok { background: var(--acc); }
+.pc-en { font-size: 27px; font-weight: 700; margin-top: 21px; line-height: 1.3; }
+.pc-sub { font-size: 18px; color: var(--muted); margin-top: 5px; }
+.pc-reveal {
+  width: 100%;
+  margin-top: 24px;
+  background: var(--acc);
+  color: var(--accfg);
+  border: none;
+  border-radius: 18px;
+  padding: 18px;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  cursor: pointer;
+  transition: transform .1s;
+}
+.pc-reveal:hover { transform: scale(1.02); }
+.pc-reveal:active { transform: scale(.97); }
+.pc-choices { display: flex; flex-direction: column; gap: 16px; margin-top: 22px; }
+.pc-choice {
+  text-align: left;
+  background: var(--chip);
+  border: 2px solid var(--line);
+  color: var(--fg);
+  border-radius: 15px;
+  padding: 14px 18px;
+  cursor: pointer;
+  font-size: 24px;
+  font-weight: 700;
+  animation: pc-rise .3s ease both;
+  transition: transform .1s;
+}
+.pc-choice .rom { font-size: 15px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.pc-choice:hover:not(:disabled) { transform: translateX(4px); border-color: var(--acc); }
+.pc-choice:active:not(:disabled) { transform: scale(.98); }
+.pc-choice.wrong { border-color: var(--wrong); color: var(--wrong); opacity: .55; animation: pc-shake .3s ease; cursor: default; }
+.pc-answer { font-size: 45px; font-weight: 900; margin-top: 21px; color: var(--acc); animation: pc-pop .45s cubic-bezier(.3, 1.6, .4, 1); }
+.pc-actions { display: flex; gap: 12px; margin-top: 24px; }
+.pc-play {
+  background: var(--chip);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  width: 54px;
+  height: 54px;
+  flex-shrink: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.pc-icon-play { width: 0; height: 0; margin-left: 4px; border-top: 10px solid transparent; border-bottom: 10px solid transparent; border-left: 16px solid var(--fg); }
+.pc-icon-pause { display: flex; gap: 5px; }
+.pc-icon-pause span { width: 6px; height: 20px; border-radius: 1px; background: var(--fg); }
+.pc-cont { flex: 1; background: var(--acc); color: var(--accfg); border: none; border-radius: 15px; padding: 15px; font-size: 20px; font-weight: 700; cursor: pointer; }
+.pc-cont:active { transform: scale(.97); }
+`;

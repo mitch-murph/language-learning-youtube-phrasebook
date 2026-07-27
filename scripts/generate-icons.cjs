@@ -6,7 +6,7 @@ const fs = require("fs");
 const path = require("path");
 const zlib = require("zlib");
 
-const ACCENT = [0x1f, 0x6f, 0xeb]; // theme.ts THEMES.light.accent (#1f6feb)
+const ACCENT = [117, 224, 124]; // theme.ts THEMES.dark.acc, oklch(0.82 0.17 145) converted to sRGB
 const WHITE = [0xff, 0xff, 0xff];
 
 const CRC_TABLE = (() => {
