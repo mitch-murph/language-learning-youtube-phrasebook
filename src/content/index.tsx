@@ -76,13 +76,21 @@ async function mountOverlay(): Promise<void> {
 
   root.render(<Overlay phrases={null} namespace={null} onContinue={onGateCompleted} />);
 
-  const { phrases, namespace } = await getPhrasesCached();
-  if (phrases.length === 0) {
-    cleanup(); // cache still empty/fetch failed — not a completion, don't touch the cooldown
-    return;
+  try {
+    const { phrases, namespace } = await getPhrasesCached();
+    if (phrases.length === 0) {
+      cleanup(); // cache still empty/fetch failed — not a completion, don't touch the cooldown
+      return;
+    }
+    root.render(<Overlay phrases={phrases} namespace={namespace} onContinue={onGateCompleted} />);
+  } catch (err) {
+    // Without this, a thrown GET_PHRASES (e.g. the background worker is
+    // briefly unreachable) leaves the user staring at an undismissable
+    // "Loading…" card forever, and overlayHost stays set — silently
+    // blocking every future gate in this tab until a manual refresh.
+    console.error("[youtube-phrasebook] mountOverlay: GET_PHRASES failed", err);
+    cleanup();
   }
-
-  root.render(<Overlay phrases={phrases} namespace={namespace} onContinue={onGateCompleted} />);
 }
 
 async function checkGate(): Promise<void> {
@@ -119,13 +127,20 @@ window.setInterval(() => {
   }
 }, 1000);
 
-// Debug-only: the popup sends this straight to this tab to preview the
-// overlay on demand, bypassing the cooldown entirely.
+// Debug-only: the popup sends these straight to this tab.
 chrome.runtime.onMessage.addListener((message: ExtensionMessage, _sender, sendResponse) => {
   if (message.type === "SHOW_OVERLAY_NOW") {
     console.log("[youtube-phrasebook] content script received SHOW_OVERLAY_NOW");
     void mountOverlay().then(() => sendResponse({ ok: true }));
     return true; // keep the channel open for the async response above
+  }
+  if (message.type === "CLEAR_CACHE") {
+    // The popup already clears the background's storage cache — this drops
+    // this tab's own in-memory mirror too, or it'd keep serving stale
+    // phrases for the rest of the tab's session regardless.
+    cachedPhrases = null;
+    sendResponse({ ok: true });
+    return false;
   }
   return false;
 });

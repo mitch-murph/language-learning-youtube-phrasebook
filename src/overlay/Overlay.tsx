@@ -160,7 +160,7 @@ export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
                     onClick={() => pick(choice)}
                   >
                     {choice.native}
-                    {choice.ro && <span className="rom">{choice.ro}</span>}
+                    {choice.ro && <span className="pc-choice-rom">{choice.ro}</span>}
                   </button>
                 );
               })}
@@ -287,7 +287,7 @@ const CARD_CSS = `
   animation: pc-rise .3s ease both;
   transition: transform .1s;
 }
-.pc-choice .rom { font-size: 15px; color: var(--muted); font-weight: 400; margin-left: 6px; }
+.pc-choice-rom { font-size: 15px; color: var(--muted); font-weight: 400; margin-left: 6px; }
 .pc-choice:hover:not(:disabled) { transform: translateX(4px); border-color: var(--acc); }
 .pc-choice:active:not(:disabled) { transform: scale(.98); }
 .pc-choice.wrong { border-color: var(--wrong); color: var(--wrong); opacity: .55; animation: pc-shake .3s ease; cursor: default; }

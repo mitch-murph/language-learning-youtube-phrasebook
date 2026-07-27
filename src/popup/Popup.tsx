@@ -68,6 +68,16 @@ function Popup() {
     const response = (await chrome.runtime.sendMessage({
       type: "CLEAR_CACHE",
     })) as ClearCacheResponse;
+
+    // Best-effort: also drop the active tab's own in-memory copy, or it
+    // keeps serving stale phrases until that tab reloads regardless of the
+    // background cache being cleared. Ignored if the tab isn't a
+    // supported site (no content script there to receive it).
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.id) {
+      await chrome.tabs.sendMessage(tab.id, { type: "CLEAR_CACHE" }).catch(() => {});
+    }
+
     if (response.ok) {
       showMessage("Phrase cache cleared — next gate will re-fetch.");
     }
