@@ -1,6 +1,6 @@
 import type { DeckPhrase } from "../phrases";
 
-export const COOLDOWN_MS = 20 * 60 * 1000;
+export const COOLDOWN_MS = 10 * 60 * 1000;
 
 export interface PhraseCache {
   phrases: DeckPhrase[];
