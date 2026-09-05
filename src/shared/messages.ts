@@ -15,6 +15,9 @@ export interface GetPhrasesMessage {
 export interface GetPhrasesResponse {
   phrases: DeckPhrase[];
   namespace: string | null;
+  // Every language present in the (unfiltered) cache, for the popup's
+  // language toggle list — independent of which ones are disabled.
+  languages: string[];
 }
 
 // Debug-only: forces the cooldown to have "expired ages ago" so the gate
@@ -54,10 +57,26 @@ export interface ClearCacheResponse {
   ok: true;
 }
 
+// Content script → background: fetch an audio clip on the extension's behalf.
+// The content script's own DOM lives in the host page (YouTube/Reddit/
+// Facebook/Instagram) and is bound by that page's CSP + CORS rules, which
+// intermittently block the S3 audio origin. The background service worker
+// isn't subject to page CSP and gets a CORS bypass for the S3 origin via
+// host_permissions, so it fetches the bytes and hands them back.
+export interface FetchAudioMessage {
+  type: "FETCH_AUDIO";
+  url: string;
+}
+
+export type FetchAudioResponse =
+  | { ok: true; buffer: ArrayBuffer; contentType: string }
+  | { ok: false };
+
 export type ExtensionMessage =
   | CheckGateMessage
   | GetPhrasesMessage
   | ResetCooldownMessage
   | ShowOverlayNowMessage
   | GateCompletedMessage
-  | ClearCacheMessage;
+  | ClearCacheMessage
+  | FetchAudioMessage;

@@ -39,5 +39,6 @@ export default defineManifest({
     "https://*.facebook.com/*",
     "https://*.instagram.com/*",
     "https://pdoy2joppjutiod7ipogu4xr7i0pldxm.lambda-url.ap-southeast-2.on.aws/*",
+    "https://tts-phrasebook-audio-963287603983.s3.amazonaws.com/*",
   ],
 });

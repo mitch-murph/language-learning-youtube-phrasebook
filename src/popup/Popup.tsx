@@ -1,6 +1,10 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import type { ClearCacheResponse, ResetCooldownResponse } from "../shared/messages";
+import type {
+  ClearCacheResponse,
+  GetPhrasesResponse,
+  ResetCooldownResponse,
+} from "../shared/messages";
 import {
   COOLDOWN_MS,
   desktopPhrasebookUrl,
@@ -17,13 +21,29 @@ function Popup() {
   };
   const [namespaceInput, setNamespaceInput] = useState("");
   const [lastInterruptAt, setLastInterruptAt] = useState<number | null>(null);
+  const [languages, setLanguages] = useState<string[]>([]);
+  const [disabledLanguages, setDisabledLanguages] = useState<string[]>([]);
 
   useEffect(() => {
     void getGateState().then((state) => {
       setNamespaceInput(state.namespace ?? "");
       setLastInterruptAt(state.lastInterruptAt);
+      setDisabledLanguages(state.disabledLanguages);
     });
+    // Reuses the same cache the gate itself reads from, so this list matches
+    // what's actually available — no separate endpoint just for the popup.
+    void chrome.runtime
+      .sendMessage({ type: "GET_PHRASES" })
+      .then((response: GetPhrasesResponse) => setLanguages(response.languages));
   }, []);
+
+  const toggleLanguage = (language: string) => {
+    const next = disabledLanguages.includes(language)
+      ? disabledLanguages.filter((l) => l !== language)
+      : [...disabledLanguages, language];
+    setDisabledLanguages(next);
+    void setGateState({ disabledLanguages: next });
+  };
 
   const saveNamespace = () => {
     const namespace = normalizeNamespace(namespaceInput);
@@ -122,6 +142,24 @@ function Popup() {
         </label>
       </p>
       <hr />
+      {languages.length > 0 && (
+        <>
+          <p>Languages</p>
+          {languages.map((language) => (
+            <p key={language}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={!disabledLanguages.includes(language)}
+                  onChange={() => toggleLanguage(language)}
+                />
+                {" " + language}
+              </label>
+            </p>
+          ))}
+          <hr />
+        </>
+      )}
       <p>Last interruption: {lastInterruptLabel}</p>
       <p>Next due: {nextDueLabel}</p>
       <p>

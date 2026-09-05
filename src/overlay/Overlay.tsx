@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DeckPhrase } from "../phrases";
+import type { FetchAudioResponse } from "../shared/messages";
 import { desktopPhrasebookUrl } from "../shared/storage";
 import { paletteFor } from "../theme";
 import { sampleChoices } from "./mcq";
@@ -27,6 +28,40 @@ export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [target, setTarget] = useState<DeckPhrase | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
+  const blobUrlRef = useRef<string | null>(null);
+
+  // Content scripts render into the host page's own document, so an <audio>
+  // pointed straight at the S3 URL is bound by *that page's* CSP media-src
+  // (e.g. facebook.com/instagram.com only allowlist their own CDNs, and
+  // that varies by page). Routing the fetch through the background service
+  // worker sidesteps page CSP entirely and gets a CORS bypass via
+  // host_permissions; playing the result back as a blob: URL is universally
+  // allowed.
+  const playAudioUrl = async (url: string) => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    try {
+      const response: FetchAudioResponse = await chrome.runtime.sendMessage({
+        type: "FETCH_AUDIO",
+        url,
+      });
+      if (!response.ok) return;
+      const blob = new Blob([response.buffer], { type: response.contentType });
+      const objectUrl = URL.createObjectURL(blob);
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = objectUrl;
+      audio.src = objectUrl;
+      await audio.play();
+    } catch {
+      // Autoplay/network failures are non-fatal — user can retry via togglePlay.
+    }
+  };
+
+  useEffect(() => {
+    return () => {
+      if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
+    };
+  }, []);
 
   const isDark = useMemo(
     () => window.matchMedia("(prefers-color-scheme: dark)").matches,
@@ -61,19 +96,15 @@ export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
     }
     setPicked(choice);
     setPhase("answered");
-    const audio = audioRef.current;
-    if (audio) {
-      audio.src = choice.normalUrl;
-      void audio.play().catch(() => {});
-    }
+    void playAudioUrl(choice.normalUrl);
   };
 
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio || !picked) return;
     if (audio.paused) {
-      if (!audio.src) audio.src = picked.normalUrl;
-      void audio.play().catch(() => {});
+      if (!audio.src) void playAudioUrl(picked.normalUrl);
+      else void audio.play().catch(() => {});
     } else {
       audio.pause();
     }

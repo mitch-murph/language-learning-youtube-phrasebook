@@ -19,6 +19,11 @@ export interface GateState {
   pendingGateStartedAt: number | null;
   namespace: string | null;
   phraseCache: PhraseCache | null;
+  // Language names (DeckPhrase.languageName) excluded from the gate's phrase
+  // pool. Absence from this list means "included" — so a language added to
+  // the library later shows up enabled by default instead of silently
+  // missing.
+  disabledLanguages: string[];
 }
 
 const DEFAULTS: GateState = {
@@ -26,6 +31,7 @@ const DEFAULTS: GateState = {
   pendingGateStartedAt: null,
   namespace: null,
   phraseCache: null,
+  disabledLanguages: [],
 };
 
 export async function getGateState(): Promise<GateState> {

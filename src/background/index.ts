@@ -1,9 +1,10 @@
 import { listPhrases } from "../api/client";
-import { toDeckPhrase } from "../phrases";
+import { toDeckPhrase, type DeckPhrase } from "../phrases";
 import type {
   CheckGateResponse,
   ClearCacheResponse,
   ExtensionMessage,
+  FetchAudioResponse,
   GateCompletedResponse,
   GetPhrasesResponse,
   ResetCooldownResponse,
@@ -43,6 +44,16 @@ async function gateCompleted(): Promise<GateCompletedResponse> {
   return { ok: true };
 }
 
+// Applies the user's language toggle to the (unfiltered) cached pool. Falls
+// back to the full pool if it would otherwise disable every phrase — a
+// silently empty gate is indistinguishable from a fetch failure to the
+// content script, so this avoids bricking the gate via the popup.
+function applyLanguageFilter(phrases: DeckPhrase[], disabledLanguages: string[]): DeckPhrase[] {
+  if (disabledLanguages.length === 0) return phrases;
+  const filtered = phrases.filter((p) => !disabledLanguages.includes(p.languageName));
+  return filtered.length > 0 ? filtered : phrases;
+}
+
 async function getPhrases(): Promise<GetPhrasesResponse> {
   const state = await getGateState();
   const cache = state.phraseCache;
@@ -51,16 +62,20 @@ async function getPhrases(): Promise<GetPhrasesResponse> {
     cache.namespace === state.namespace &&
     Date.now() - cache.fetchedAt < PHRASE_CACHE_TTL_MS;
 
-  if (isFresh) {
-    return { phrases: cache.phrases, namespace: state.namespace };
-  }
+  const allPhrases = isFresh
+    ? cache.phrases
+    : await (async () => {
+        const apiPhrases = await listPhrases(state.namespace);
+        const phrases = apiPhrases.filter((p) => !p.hide).map(toDeckPhrase);
+        await setGateState({
+          phraseCache: { phrases, fetchedAt: Date.now(), namespace: state.namespace },
+        });
+        return phrases;
+      })();
 
-  const apiPhrases = await listPhrases(state.namespace);
-  const phrases = apiPhrases.filter((p) => !p.hide).map(toDeckPhrase);
-  await setGateState({
-    phraseCache: { phrases, fetchedAt: Date.now(), namespace: state.namespace },
-  });
-  return { phrases, namespace: state.namespace };
+  const languages = [...new Set(allPhrases.map((p) => p.languageName))].sort();
+  const phrases = applyLanguageFilter(allPhrases, state.disabledLanguages);
+  return { phrases, namespace: state.namespace, languages };
 }
 
 async function resetCooldown(): Promise<ResetCooldownResponse> {
@@ -71,6 +86,19 @@ async function resetCooldown(): Promise<ResetCooldownResponse> {
 async function clearCache(): Promise<ClearCacheResponse> {
   await setGateState({ phraseCache: null });
   return { ok: true };
+}
+
+async function fetchAudio(url: string): Promise<FetchAudioResponse> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return { ok: false };
+    const buffer = await res.arrayBuffer();
+    const contentType = res.headers.get("content-type") ?? "audio/mpeg";
+    return { ok: true, buffer, contentType };
+  } catch (err) {
+    console.error("[youtube-phrasebook] FETCH_AUDIO failed", err);
+    return { ok: false };
+  }
 }
 
 // Runs `task` after everything already queued, without letting a rejection
@@ -121,6 +149,10 @@ chrome.runtime.onMessage.addListener(
         console.error("[youtube-phrasebook] CLEAR_CACHE failed", err);
         sendResponse({ ok: true });
       });
+      return true;
+    }
+    if (message.type === "FETCH_AUDIO") {
+      fetchAudio(message.url).then(sendResponse, () => sendResponse({ ok: false }));
       return true;
     }
     return false;
