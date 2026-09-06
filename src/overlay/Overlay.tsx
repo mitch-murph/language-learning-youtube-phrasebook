@@ -45,15 +45,26 @@ export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
         type: "FETCH_AUDIO",
         url,
       });
-      if (!response.ok) return;
-      const blob = new Blob([response.buffer], { type: response.contentType });
+      if (!response.ok) {
+        console.error("[youtube-phrasebook] FETCH_AUDIO returned not-ok for", url);
+        return;
+      }
+      const binary = atob(response.base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      // Every clip is an mp3, and S3 sometimes serves them as
+      // application/octet-stream — <audio> won't play a blob: URL unless the
+      // Blob itself is stamped with a real audio type, so declare it here.
+      const blob = new Blob([bytes], { type: "audio/mpeg" });
       const objectUrl = URL.createObjectURL(blob);
       if (blobUrlRef.current) URL.revokeObjectURL(blobUrlRef.current);
       blobUrlRef.current = objectUrl;
       audio.src = objectUrl;
       await audio.play();
-    } catch {
-      // Autoplay/network failures are non-fatal — user can retry via togglePlay.
+    } catch (err) {
+      // Non-fatal — user can retry via togglePlay — but log so it's visible
+      // instead of failing invisibly.
+      console.error("[youtube-phrasebook] playAudioUrl failed for", url, err);
     }
   };
 

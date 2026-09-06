@@ -88,13 +88,24 @@ async function clearCache(): Promise<ClearCacheResponse> {
   return { ok: true };
 }
 
+// Chunked to avoid blowing the call stack on String.fromCharCode.apply for a
+// multi-hundred-KB clip.
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  let binary = "";
+  const chunkSize = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+  }
+  return btoa(binary);
+}
+
 async function fetchAudio(url: string): Promise<FetchAudioResponse> {
   try {
     const res = await fetch(url);
     if (!res.ok) return { ok: false };
     const buffer = await res.arrayBuffer();
-    const contentType = res.headers.get("content-type") ?? "audio/mpeg";
-    return { ok: true, buffer, contentType };
+    return { ok: true, base64: arrayBufferToBase64(buffer) };
   } catch (err) {
     console.error("[youtube-phrasebook] FETCH_AUDIO failed", err);
     return { ok: false };

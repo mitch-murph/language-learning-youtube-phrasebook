@@ -68,9 +68,10 @@ export interface FetchAudioMessage {
   url: string;
 }
 
-export type FetchAudioResponse =
-  | { ok: true; buffer: ArrayBuffer; contentType: string }
-  | { ok: false };
+// Base64, not a raw ArrayBuffer — extension message passing doesn't reliably
+// preserve binary payloads intact across the content-script/background
+// boundary, so the bytes get corrupted in transit. Base64 text survives.
+export type FetchAudioResponse = { ok: true; base64: string } | { ok: false };
 
 export type ExtensionMessage =
   | CheckGateMessage
