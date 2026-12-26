@@ -24,17 +24,24 @@ function Popup() {
   const [languages, setLanguages] = useState<string[]>([]);
   const [disabledLanguages, setDisabledLanguages] = useState<string[]>([]);
 
+  const [tagsByLanguage, setTagsByLanguage] = useState<Record<string, string[]>>({});
+  const [selectedTags, setSelectedTags] = useState<Record<string, string[]>>({});
+
   useEffect(() => {
     void getGateState().then((state) => {
       setNamespaceInput(state.namespace ?? "");
       setLastInterruptAt(state.lastInterruptAt);
       setDisabledLanguages(state.disabledLanguages);
+      setSelectedTags(state.selectedTags);
     });
     // Reuses the same cache the gate itself reads from, so this list matches
     // what's actually available — no separate endpoint just for the popup.
     void chrome.runtime
       .sendMessage({ type: "GET_PHRASES" })
-      .then((response: GetPhrasesResponse) => setLanguages(response.languages));
+      .then((response: GetPhrasesResponse) => {
+        setLanguages(response.languages);
+        setTagsByLanguage(response.tagsByLanguage);
+      });
   }, []);
 
   const toggleLanguage = (language: string) => {
@@ -43,6 +50,16 @@ function Popup() {
       : [...disabledLanguages, language];
     setDisabledLanguages(next);
     void setGateState({ disabledLanguages: next });
+  };
+
+  const toggleTag = (language: string, tag: string) => {
+    const tags = selectedTags[language] ?? [];
+    const next = {
+      ...selectedTags,
+      [language]: tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag],
+    };
+    setSelectedTags(next);
+    void setGateState({ selectedTags: next });
   };
 
   const saveNamespace = () => {
@@ -146,16 +163,31 @@ function Popup() {
         <>
           <p>Languages</p>
           {languages.map((language) => (
-            <p key={language}>
-              <label>
-                <input
-                  type="checkbox"
-                  checked={!disabledLanguages.includes(language)}
-                  onChange={() => toggleLanguage(language)}
-                />
-                {" " + language}
-              </label>
-            </p>
+            <div key={language}>
+              <p>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!disabledLanguages.includes(language)}
+                    onChange={() => toggleLanguage(language)}
+                  />
+                  {" " + language}
+                </label>
+              </p>
+              {!disabledLanguages.includes(language) &&
+                tagsByLanguage[language]?.map((tag) => (
+                  <p key={tag} style={{ marginLeft: 20 }}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        checked={selectedTags[language]?.includes(tag) ?? false}
+                        onChange={() => toggleTag(language, tag)}
+                      />
+                      {" " + tag}
+                    </label>
+                  </p>
+                ))}
+            </div>
           ))}
           <hr />
         </>

@@ -13,11 +13,16 @@ export interface GetPhrasesMessage {
 }
 
 export interface GetPhrasesResponse {
+  // Every phrase in the enabled languages — the pool for wrong answers.
   phrases: DeckPhrase[];
+  // The subset of `phrases` that can be asked, after the tag selection.
+  targets: DeckPhrase[];
   namespace: string | null;
   // Every language present in the (unfiltered) cache, for the popup's
   // language toggle list — independent of which ones are disabled.
   languages: string[];
+  // Likewise every tag in the cache, per language, for the popup.
+  tagsByLanguage: Record<string, string[]>;
 }
 
 // Debug-only: forces the cooldown to have "expired ages ago" so the gate

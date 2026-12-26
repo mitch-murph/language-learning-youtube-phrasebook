@@ -1,5 +1,5 @@
 import { listPhrases } from "../api/client";
-import { toDeckPhrase, type DeckPhrase } from "../phrases";
+import { applyTagFilter, toDeckPhrase, type DeckPhrase } from "../phrases";
 import type {
   CheckGateResponse,
   ClearCacheResponse,
@@ -75,7 +75,14 @@ async function getPhrases(): Promise<GetPhrasesResponse> {
 
   const languages = [...new Set(allPhrases.map((p) => p.languageName))].sort();
   const phrases = applyLanguageFilter(allPhrases, state.disabledLanguages);
-  return { phrases, namespace: state.namespace, languages };
+  const targets = applyTagFilter(phrases, state.selectedTags);
+  const tagsByLanguage = Object.fromEntries(
+    languages.map((language) => {
+      const tags = allPhrases.filter((p) => p.languageName === language).flatMap((p) => p.tags);
+      return [language, [...new Set(tags)].sort()];
+    }),
+  );
+  return { phrases, targets, namespace: state.namespace, languages, tagsByLanguage };
 }
 
 async function resetCooldown(): Promise<ResetCooldownResponse> {
@@ -137,7 +144,13 @@ chrome.runtime.onMessage.addListener(
     if (message.type === "GET_PHRASES") {
       runSerialized(getPhrases).then(sendResponse, (err) => {
         console.error("[youtube-phrasebook] GET_PHRASES failed", err);
-        sendResponse({ phrases: [], namespace: null });
+        sendResponse({
+          phrases: [],
+          targets: [],
+          namespace: null,
+          languages: [],
+          tagsByLanguage: {},
+        } satisfies GetPhrasesResponse);
       });
       return true;
     }

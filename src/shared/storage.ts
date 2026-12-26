@@ -24,6 +24,9 @@ export interface GateState {
   // the library later shows up enabled by default instead of silently
   // missing.
   disabledLanguages: string[];
+  // Ticked tags, keyed by language name. A language with none ticked includes
+  // every one of its phrases.
+  selectedTags: Record<string, string[]>;
 }
 
 const DEFAULTS: GateState = {
@@ -32,6 +35,7 @@ const DEFAULTS: GateState = {
   namespace: null,
   phraseCache: null,
   disabledLanguages: [],
+  selectedTags: {},
 };
 
 export async function getGateState(): Promise<GateState> {

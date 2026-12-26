@@ -25,3 +25,22 @@ export function toDeckPhrase(p: ApiPhrase): DeckPhrase {
     tags: p.tags ?? [],
   };
 }
+
+// Narrows each language to its ticked tags. Ticked tags that no phrase in
+// that language has any more are ignored: the popup can't show them, so they
+// must not filter anything.
+export function applyTagFilter(
+  phrases: DeckPhrase[],
+  selectedTags: Record<string, string[]>,
+): DeckPhrase[] {
+  const active: Record<string, string[]> = {};
+  for (const [language, tags] of Object.entries(selectedTags)) {
+    active[language] = tags.filter((tag) =>
+      phrases.some((p) => p.languageName === language && p.tags.includes(tag)),
+    );
+  }
+  return phrases.filter((p) => {
+    const tags = active[p.languageName] ?? [];
+    return tags.length === 0 || p.tags.some((tag) => tags.includes(tag));
+  });
+}

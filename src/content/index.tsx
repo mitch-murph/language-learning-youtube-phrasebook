@@ -74,15 +74,24 @@ async function mountOverlay(): Promise<void> {
     void chrome.runtime.sendMessage({ type: "GATE_COMPLETED" }).catch(() => {});
   };
 
-  root.render(<Overlay phrases={null} namespace={null} onContinue={onGateCompleted} />);
+  root.render(
+    <Overlay phrases={null} targets={null} namespace={null} onContinue={onGateCompleted} />,
+  );
 
   try {
-    const { phrases, namespace } = await getPhrasesCached();
+    const { phrases, targets, namespace } = await getPhrasesCached();
     if (phrases.length === 0) {
       cleanup(); // cache still empty/fetch failed — not a completion, don't touch the cooldown
       return;
     }
-    root.render(<Overlay phrases={phrases} namespace={namespace} onContinue={onGateCompleted} />);
+    root.render(
+      <Overlay
+        phrases={phrases}
+        targets={targets}
+        namespace={namespace}
+        onContinue={onGateCompleted}
+      />,
+    );
   } catch (err) {
     // Without this, a thrown GET_PHRASES (e.g. the background worker is
     // briefly unreachable) leaves the user staring at an undismissable

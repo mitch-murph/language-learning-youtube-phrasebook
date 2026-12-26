@@ -9,6 +9,7 @@ type Phase = "prompt" | "choices" | "answered";
 
 interface OverlayProps {
   phrases: DeckPhrase[] | null; // null while GET_PHRASES is still in flight
+  targets: DeckPhrase[] | null; // the phrases that can be asked
   namespace: string | null;
   onContinue: () => void;
 }
@@ -19,7 +20,7 @@ function pickRandomPhrase(pool: DeckPhrase[], excludeId?: string): DeckPhrase {
   return source[Math.floor(Math.random() * source.length)];
 }
 
-export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
+export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProps) {
   const [phase, setPhase] = useState<Phase>("prompt");
   const [round, setRound] = useState(0); // increments each retry phrase, forced by a miss
   const [missed, setMissed] = useState(false);
@@ -83,10 +84,10 @@ export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
   // Phrases arrive asynchronously (after the visible backdrop is already up)
   // — pick the target as soon as they land.
   useEffect(() => {
-    if (phrases && phrases.length > 0 && !target) {
-      setTarget(pickRandomPhrase(phrases));
+    if (targets && targets.length > 0 && !target) {
+      setTarget(pickRandomPhrase(targets));
     }
-  }, [phrases, target]);
+  }, [targets, target]);
 
   const choices = useMemo(
     () => (target && phrases ? sampleChoices(target, phrases) : []),
@@ -122,9 +123,9 @@ export function Overlay({ phrases, namespace, onContinue }: OverlayProps) {
   };
 
   const continueOrNext = () => {
-    if (!phrases || !target) return;
+    if (!targets || !target) return;
     if (oneMore) {
-      setTarget(pickRandomPhrase(phrases, target.id));
+      setTarget(pickRandomPhrase(targets, target.id));
       setWrongIds(new Set());
       setPicked(null);
       setRound((r) => r + 1);
