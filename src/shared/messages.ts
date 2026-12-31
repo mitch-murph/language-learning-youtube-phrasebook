@@ -26,7 +26,7 @@ export interface GetPhrasesResponse {
 }
 
 // Debug-only: forces the cooldown to have "expired ages ago" so the gate
-// fires on the very next navigation, without waiting out 10 real minutes.
+// fires on the very next navigation, without waiting out 20 real minutes.
 export interface ResetCooldownMessage {
   type: "RESET_COOLDOWN";
 }

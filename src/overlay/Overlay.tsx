@@ -27,6 +27,9 @@ export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProp
   const [wrongIds, setWrongIds] = useState<Set<string>>(new Set());
   const [picked, setPicked] = useState<DeckPhrase | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  // Gates "Close" / "One more" until the answer's clip has been heard. Also set
+  // when the clip can't be played, so the overlay is never undismissable.
+  const [audioDone, setAudioDone] = useState(false);
   const [target, setTarget] = useState<DeckPhrase | null>(null);
   const audioRef = useRef<HTMLAudioElement>(null);
   const blobUrlRef = useRef<string | null>(null);
@@ -48,6 +51,7 @@ export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProp
       });
       if (!response.ok) {
         console.error("[youtube-phrasebook] FETCH_AUDIO returned not-ok for", url);
+        setAudioDone(true);
         return;
       }
       const binary = atob(response.base64);
@@ -66,6 +70,8 @@ export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProp
       // Non-fatal — user can retry via togglePlay — but log so it's visible
       // instead of failing invisibly.
       console.error("[youtube-phrasebook] playAudioUrl failed for", url, err);
+      // AbortError just means the user hit pause before playback started.
+      if (!(err instanceof DOMException && err.name === "AbortError")) setAudioDone(true);
     }
   };
 
@@ -128,6 +134,8 @@ export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProp
       setTarget(pickRandomPhrase(targets, target.id));
       setWrongIds(new Set());
       setPicked(null);
+      setAudioDone(false);
+      audioRef.current?.removeAttribute("src"); // don't let Play replay the last clip
       setRound((r) => r + 1);
       setPhase("prompt");
       return;
@@ -240,7 +248,7 @@ export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProp
               <a className="pc-link" href={desktopPhrasebookUrl(namespace)}>
                 Phrasebook
               </a>
-              <button className="pc-cont" onClick={continueOrNext}>
+              <button className="pc-cont" onClick={continueOrNext} disabled={!audioDone}>
                 {oneMore ? "One more →" : "Close"}
               </button>
             </div>
@@ -251,7 +259,11 @@ export function Overlay({ phrases, targets, namespace, onContinue }: OverlayProp
           ref={audioRef}
           onPlay={() => setIsPlaying(true)}
           onPause={() => setIsPlaying(false)}
-          onEnded={() => setIsPlaying(false)}
+          onEnded={() => {
+            setIsPlaying(false);
+            setAudioDone(true);
+          }}
+          onError={() => setAudioDone(true)}
         />
       </div>
     </div>
@@ -371,5 +383,6 @@ const CARD_CSS = `
   cursor: pointer;
 }
 .pc-cont { flex: 1; background: var(--acc); color: var(--accfg); border: none; border-radius: 15px; padding: 15px; font-size: 20px; font-weight: 700; cursor: pointer; }
-.pc-cont:active { transform: scale(.97); }
+.pc-cont:active:not(:disabled) { transform: scale(.97); }
+.pc-cont:disabled { opacity: .45; cursor: default; }
 `;
